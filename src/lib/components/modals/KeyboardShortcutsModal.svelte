@@ -8,6 +8,7 @@
 		{ key: 'S', description: 'Cycle Recording Mode (Standard/Song/Coil)' },
 		{ key: 'Ctrl/⌘ + Z', description: 'Undo' },
 		{ key: 'Ctrl/⌘ + Shift + Z', description: 'Redo' },
+		{ key: 'Ctrl/⌘ + S', description: 'Save project to this browser' },
 		{ key: 'Esc', description: 'Close Panels / Cancel' },
 		{ key: 'Shift + ?', description: 'Show this help' }
 	];

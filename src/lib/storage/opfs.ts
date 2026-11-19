@@ -6,7 +6,7 @@ const PROJECTS_DIR = `${OPFS_ROOT}/projects`;
 const METADATA_KEY_PREFIX = 'project-metadata-';
 
 async function ensureDirectory(path: string): Promise<FileSystemDirectoryHandle> {
-	if (typeof window === 'undefined' || !('showDirectoryPicker' in window)) {
+	if (typeof navigator === 'undefined' || !navigator.storage?.getDirectory) {
 		throw new Error('OPFS not supported');
 	}
 
@@ -33,10 +33,13 @@ export async function saveProject(
 	const projectId = sculpture.id || crypto.randomUUID();
 	const projectDir = await dir.getDirectoryHandle(projectId, { create: true });
 
-	// Save sculpture JSON
+	// Save sculpture JSON. The runtime-only audioBlob reference is not part
+	// of the persisted definition; audio lives in audio.wav below.
+	const persistable: SculptureDefinition = { ...sculpture, id: projectId };
+	delete persistable.audioBlob;
 	const sculptureFile = await projectDir.getFileHandle('sculpture.json', { create: true });
 	const writable = await sculptureFile.createWritable();
-	await writable.write(JSON.stringify(sculpture, null, 2));
+	await writable.write(JSON.stringify(persistable, null, 2));
 	await writable.close();
 
 	// Save audio if provided
@@ -52,7 +55,7 @@ export async function saveProject(
 		id: projectId,
 		name: sculpture.name,
 		createdAt: sculpture.createdAt,
-		sculptureId: sculpture.id
+		sculptureId: projectId
 	};
 
 	await set(`${METADATA_KEY_PREFIX}${projectId}`, metadata);

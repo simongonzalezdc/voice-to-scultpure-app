@@ -10,21 +10,8 @@ import {
 } from '$lib/config/constants';
 
 const STORAGE_KEY = 'voice-to-sculpture-settings';
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-const ENCRYPTION_KEY = 'vts-api-key'; // In production, use proper encryption
-
-function encryptApiKey(key: string): string {
-	// Simple base64 encoding - replace with proper encryption in production
-	return btoa(key);
-}
-
-function decryptApiKey(encrypted: string): string {
-	try {
-		return atob(encrypted);
-	} catch {
-		return '';
-	}
-}
+// API keys are deliberately NOT persisted: the old btoa round-trip was
+// encoding, not encryption. Keys now live only in the in-memory $state below.
 
 function loadSettings(): AppSettings {
 	if (typeof window === 'undefined') {
@@ -36,9 +23,18 @@ function loadSettings(): AppSettings {
 		if (!stored) return getDefaultSettings();
 
 		const parsed = JSON.parse(stored);
-		if (parsed.apiKeyEncrypted) {
-			parsed.apiKey = decryptApiKey(parsed.apiKeyEncrypted);
+
+		// Older builds persisted API keys here (base64-encoded, which is not
+		// encryption). Keys are session-only now: scrub them from storage.
+		if ('apiKeyEncrypted' in parsed || 'apiKey' in parsed || 'apiKeys' in parsed) {
 			delete parsed.apiKeyEncrypted;
+			delete parsed.apiKey;
+			delete parsed.apiKeys;
+			try {
+				localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+			} catch {
+				// Best-effort scrub; storage may be full or unavailable.
+			}
 		}
 
 		const defaults = getDefaultSettings();
@@ -64,7 +60,6 @@ function getDefaultSettings(): AppSettings {
 			potteryMode: false
 		},
 		speechToTextEnabled: false,
-		preferWhisperAPI: false,
 		// Accessibility defaults
 		reduceMotion: false,
 		flashIntensity: 1.0,
@@ -128,13 +123,11 @@ function saveSettings(settings: AppSettings): void {
 	if (typeof window === 'undefined') return;
 
 	try {
-		const toStore = { ...settings };
-		if (toStore.apiKey) {
-			(toStore as unknown as { apiKeyEncrypted: string }).apiKeyEncrypted = encryptApiKey(
-				toStore.apiKey
-			);
-			delete toStore.apiKey;
-		}
+		// API keys are held in memory for the session only and are never
+		// written to localStorage.
+		const toStore = { ...settings } as Partial<AppSettings>;
+		delete toStore.apiKey;
+		delete toStore.apiKeys;
 		localStorage.setItem(STORAGE_KEY, JSON.stringify(toStore));
 	} catch (error) {
 		console.error('Failed to save settings:', error);
@@ -146,6 +139,7 @@ export const appSettings = $state<AppSettings>(loadSettings());
 export function updateSettings(updates: Partial<AppSettings>): void {
 	appSettings.aiProvider = updates.aiProvider ?? appSettings.aiProvider;
 	appSettings.apiKey = updates.apiKey ?? appSettings.apiKey;
+	appSettings.apiKeys = updates.apiKeys ?? appSettings.apiKeys;
 	appSettings.apiEndpoint = updates.apiEndpoint ?? appSettings.apiEndpoint;
 	appSettings.graphicsQuality = updates.graphicsQuality ?? appSettings.graphicsQuality;
 	appSettings.defaultMicrophone = updates.defaultMicrophone ?? appSettings.defaultMicrophone;

@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { appSettings, updateSettings } from '$lib/stores/appSettingsStore.svelte';
-	import { sculptureStore } from '$lib/stores/sculptureStore.svelte';
 	import { uiStore } from '$lib/stores/uiStore.svelte';
 	import { callProvider, testConnection } from '$lib/ai/MultiProviderAdapter';
 	import { executeActions, buildContext } from '$lib/ai/actionExecutor';
@@ -157,12 +156,14 @@
 			let response: SculptorResponse;
 
 			if (selectedProvider === 'local') {
-				// Local AI not yet implemented in this new system
-				// Fall back to a simple response
+				// Local (in-browser) AI is not wired up in this build: no model
+				// runs and nothing is downloaded. Say so instead of faking an
+				// "initializing" state that never finishes.
 				response = {
-					explanation: 'Local AI is initializing. Please try again in a moment.',
+					explanation:
+						'Local AI is not available in this build — nothing ran and no model was downloaded. Open Settings (⚙️) and switch to Cloud to sculpt with AI.',
 					actions: [],
-					suggestions: ['Try using a cloud provider for immediate results']
+					suggestions: ['Settings ⚙️ → Cloud']
 				};
 			} else {
 				// Call cloud provider
@@ -347,6 +348,10 @@
 							{/if}
 						</button>
 					</div>
+					<p class="text-xs text-muted mt-1">
+						Keys are held in memory for this tab only and are never written to disk. Re-enter after
+						a refresh.
+					</p>
 				</div>
 
 				<!-- Model Selection -->
@@ -374,8 +379,13 @@
 			{:else}
 				<!-- Local AI Info -->
 				<div class="text-xs text-secondary">
-					<p class="mb-2">🔒 Local AI runs entirely in your browser using WebGPU.</p>
-					<p>No data is sent to external servers.</p>
+					<p class="mb-2">
+						⚠️ Local AI is not wired up in this build. No model runs in your browser.
+					</p>
+					<p>
+						Switch to Cloud to sculpt with AI. Cloud providers receive your text prompt (never your
+						audio) and need their own API key.
+					</p>
 				</div>
 
 				<!-- Local Model Selection -->
@@ -474,9 +484,7 @@
 			<input
 				type="text"
 				class="flex-1 surface-panel-alt px-3 py-2 rounded text-sm"
-				placeholder={selectedProvider === 'local' && !sculptureStore.currentSculpture
-					? 'Record a sculpture first...'
-					: 'Describe changes...'}
+				placeholder="Describe changes..."
 				bind:value={inputText}
 				disabled={status === 'generating'}
 				onkeydown={(e) => {

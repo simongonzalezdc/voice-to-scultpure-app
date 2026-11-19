@@ -3,7 +3,8 @@
 	import { Settings, HelpCircle, Gem } from 'lucide-svelte';
 
 	// Simplified toolbar - only essential controls
-	// Library removed: broken (no modal wrapper), projects auto-saved
+	// Library removed: broken (no modal wrapper); projects save on demand
+	// with Ctrl/⌘+S (see +page.svelte saveCurrentProject)
 	// AI removed: requires API setup, confusing for core workflow
 	const tools = $derived([
 		{

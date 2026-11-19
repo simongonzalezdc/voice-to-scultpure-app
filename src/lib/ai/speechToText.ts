@@ -2,7 +2,6 @@
  * Speech-to-Text Service
  *
  * Uses the Web Speech API for browser-native voice recognition.
- * Falls back to OpenAI Whisper API if available and preferred.
  */
 
 export interface SpeechToTextOptions {
@@ -142,128 +141,8 @@ export function createBrowserSpeechToText(options: SpeechToTextOptions = {}): Sp
 }
 
 /**
- * OpenAI Whisper API Speech-to-Text
- * For higher accuracy transcription
- */
-export async function transcribeWithWhisper(audioBlob: Blob, apiKey: string): Promise<string> {
-	const formData = new FormData();
-	formData.append('file', audioBlob, 'audio.webm');
-	formData.append('model', 'whisper-1');
-	formData.append('language', 'en');
-	formData.append('response_format', 'text');
-
-	// Add sculpture-specific context prompt
-	formData.append(
-		'prompt',
-		'Transcribing voice commands for 3D sculpture: twist, taper, compress, glaze, color, sculpt, force, layer, height, smooth, rough, ceramic, plastic.'
-	);
-
-	const response = await fetch('https://api.openai.com/v1/audio/transcriptions', {
-		method: 'POST',
-		headers: {
-			Authorization: `Bearer ${apiKey}`
-		},
-		body: formData
-	});
-
-	if (!response.ok) {
-		const error = await response.text();
-		throw new Error(`Whisper API error: ${error}`);
-	}
-
-	return response.text();
-}
-
-/**
  * Check if Web Speech API is available
  */
 export function isSpeechRecognitionSupported(): boolean {
 	return !!((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
 }
-
-/**
- * Predefined sculpture command patterns for better recognition
- */
-export const SCULPTURE_COMMAND_HINTS = [
-	// Deformation
-	'twist',
-	'more twist',
-	'less twist',
-	'no twist',
-	'compress',
-	'compression',
-	'squish',
-	'flatten',
-	'taper',
-	'narrow',
-	'widen',
-
-	// Colors
-	'red',
-	'blue',
-	'green',
-	'yellow',
-	'orange',
-	'purple',
-	'pink',
-	'white',
-	'black',
-	'gray',
-	'gold',
-	'silver',
-	'bronze',
-	'ocean blue',
-	'forest green',
-	'sunset orange',
-
-	// Materials
-	'ceramic',
-	'plastic',
-	'metal',
-	'glass',
-	'matte',
-	'glossy',
-	'shiny',
-	'rough',
-	'smooth',
-
-	// Shapes
-	'taller',
-	'shorter',
-	'wider',
-	'thinner',
-	'bigger',
-	'smaller',
-	'vase',
-	'bowl',
-	'cup',
-	'cylinder',
-	'sphere',
-
-	// Actions
-	'record',
-	'stop',
-	'undo',
-	'reset',
-	'export',
-	'save',
-
-	// Modes
-	'sculpt mode',
-	'glaze mode',
-	'force mode',
-	'export mode',
-
-	// Layers
-	'add layer',
-	'remove layer',
-	'new layer',
-	'delete layer',
-
-	// View
-	'zoom in',
-	'zoom out',
-	'wireframe',
-	'x-ray',
-	'standard view'
-];

@@ -16,6 +16,7 @@
 		"test:integration": "npm run build && playwright test"
 	},
 	"devDependencies": {
+		"@eslint/js": "^10.0.1",
 		"@playwright/test": "^1.60.0",
 		"@sveltejs/adapter-auto": "^7.0.1",
 		"@sveltejs/kit": "^2.65.1",
@@ -28,6 +29,7 @@
 		"eslint": "^10.5.0",
 		"eslint-config-prettier": "^9.1.0",
 		"eslint-plugin-svelte": "^2.35.0",
+		"globals": "^17.14.0",
 		"jsdom": "^29.1.1",
 		"lucide-svelte": "^1.0.1",
 		"postcss": "^8.5.13",
@@ -38,6 +40,7 @@
 		"tailwindcss": "^3.4.0",
 		"tslib": "^2.4.1",
 		"typescript": "^5.0.0",
+		"typescript-eslint": "^8.73.0",
 		"vite": "^8.0.16",
 		"vitest": "^4.1.8"
 	},

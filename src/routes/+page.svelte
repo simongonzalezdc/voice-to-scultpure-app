@@ -47,6 +47,7 @@
 	import GoldenGuide from '$lib/components/overlay/GoldenGuide.svelte';
 	import { undo, redo } from '$lib/stores/historyStore.svelte';
 	import { showToast } from '$lib/stores/toastStore.svelte';
+	import { saveProject } from '$lib/storage/opfs';
 
 	// Gatekeeper: Check if user has calibrated
 	let isCalibrated = $derived(appSettings.userProfile?.calibrated === true);
@@ -148,10 +149,12 @@
 						showToast('Redo', 'info');
 					}
 				}
-				// Save: Cmd/Ctrl + S (prevent default, show toast)
+				// Save: Cmd/Ctrl + S — writes the project (sculpture plus
+				// recorded audio, if any) to browser storage via OPFS. This
+				// used to only show a toast while writing nothing.
 				else if (cmdOrCtrl && e.key === 's') {
 					e.preventDefault();
-					showToast('Auto-saved', 'success');
+					void saveCurrentProject();
 				}
 				// Workspace shortcuts: 1-4
 				else if (!cmdOrCtrl && !e.shiftKey && !e.altKey) {
@@ -170,11 +173,6 @@
 							break;
 						case '?':
 							togglePanel('shortcuts');
-							break;
-						case 'r':
-						case 'R':
-							// Toggle recording (start/stop)
-							// Reserved for future use
 							break;
 						case 's':
 						case 'S': {
@@ -281,6 +279,23 @@
 
 		setCurrentSculpture(regenerated);
 	});
+
+	// Real save behind Cmd/Ctrl+S: persists the current sculpture (and its
+	// recorded audio, if any) to OPFS project storage in the browser.
+	async function saveCurrentProject() {
+		const sculpture = sculptureStore.currentSculpture;
+		if (!sculpture) {
+			showToast('Nothing to save yet', 'info');
+			return;
+		}
+		try {
+			await saveProject(sculpture, sculpture.audioBlob);
+			showToast('Saved to this browser', 'success');
+		} catch (error) {
+			console.error('[SAVE] Project save failed:', error);
+			showToast('Save failed — use Export to keep your work', 'error');
+		}
+	}
 
 	function generateTestMesh() {
 		// ... existing test mesh code ...
