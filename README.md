@@ -7,22 +7,26 @@ Transform your voice into beautiful 3D ceramic sculptures using real-time audio 
 ## Features
 
 ### Core Voice-to-Shape
+
 - 🎤 **Real-time Voice Analysis** - Pitch, volume, timbre, and beat detection drive sculpture geometry
 - 🏺 **Layer System** - Non-destructive stacking of base shapes, deformations, and glazes
 - 🎨 **Workspaces** - Sculpt (shape), Glaze (color), Force (deformation), Export
 
 ### Recording Modes
+
 - 🎵 **Standard Mode** - 10-30 second recordings for quick shapes
 - 🎶 **Song Mode** - 1-5 minute recordings with 512-point resolution
 - 🌀 **Coil Mode** - Build spiral pottery layer by layer (traditional coiling technique)
 
 ### Fabrication & Export
+
 - 🏺 **Ceramic Constraints** - Pottery physics: hand access (70mm min), clay smoothing, stable bases
 - 🖨️ **3D Print Constraints** - FDM rules: 60° max overhang, contiguous geometry
 - 📦 **Export Formats** - STL (real millimeters), GLTF/GLB (with PBR materials), High-res PNG renders
 - 🖼️ **High-Res Renders** - 4K supersampled exports with ACES tone mapping and studio HDRI lighting
 
 ### Visual Features
+
 - ✨ **PBR Ceramic Materials** - Clearcoat glaze, sheen, subsurface scattering simulation
 - 💡 **Professional 3-Point Lighting** - Key, fill, and rim lights with hemisphere ambient
 - 🌈 **Dazzler Effect** - Voice-reactive emissive materials that glow with your voice
@@ -30,11 +34,13 @@ Transform your voice into beautiful 3D ceramic sculptures using real-time audio 
 - 🌫️ **Post FX** - SSAO + bloom + vignette tuned by quality settings
 
 ### AI & Automation
-- 🤖 **AI Sculpture Modifications** - Cloud (OpenAI) and Local (WebLLM) AI assistants
+
+- 🤖 **AI Sculpture Modifications** - Cloud AI providers configured with your API key
 - 🎭 **Performance Wizard** - Guided workflow: Shape → Detail → Glaze → Export
 - 🔗 **Voice Links** - Map pitch to twist, timbre to roughness (hands-free control)
 
 ### Persistence
+
 - 💾 **Project Management** - Save/load sculptures with OPFS
 - 📤 **Multi-format Export** - PNG, SVG, WAV, STL, GLTF
 
@@ -43,13 +49,13 @@ Transform your voice into beautiful 3D ceramic sculptures using real-time audio 
 - **Framework:** SvelteKit (TypeScript)
 - **3D Engine:** Threlte v9 + Three.js
 - **Audio:** Web Audio API (AudioWorklet)
-- **AI:** OpenAI API & @mlc-ai/web-llm (WebGPU)
+- **AI:** Cloud provider APIs
 - **Storage:** OPFS (Origin Private File System)
 
 ## Prerequisites
 
-- **Supported browsers:** Chrome/Edge (recommended for WebGPU), Firefox (full support), Safari (limited because SharedArrayBuffer is unavailable).
-- **Platform capabilities:** WebGPU is recommended for local AI acceleration (falls back to WebGL when unavailable). Web Audio API access (with microphone permission) and OPFS support are required for recording and persistent storage.
+- **Supported browsers:** Chrome/Edge (recommended), Firefox (full support), Safari (limited because SharedArrayBuffer is unavailable).
+- **Platform capabilities:** Recording requires Web Audio API access and microphone permission. Project saves require OPFS support.
 - **Playwright browsers:** Install bundled browsers for end-to-end tests with `npx playwright install`.
 - **AI/ML backends:** Provide a cloud API key via the in-app Settings panel when using the cloud provider. No build-time feature flags or environment variables are required; optional API endpoint overrides can also be set in Settings.
 
@@ -208,7 +214,6 @@ npx vitest studio-flow.spec.ts
 
 - Node.js 18+ for development
 - COOP/COEP headers for SharedArrayBuffer
-- WebGPU for local AI (optional, falls back to WebGL)
 - Microphone permissions
 
 ## Troubleshooting

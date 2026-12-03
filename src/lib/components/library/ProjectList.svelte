@@ -33,8 +33,8 @@
 
 	async function handleLoad(id: string) {
 		try {
-			const { sculpture } = await loadProject(id);
-			setCurrentSculpture(sculpture);
+			const { sculpture, audioBlob } = await loadProject(id);
+			setCurrentSculpture({ ...sculpture, audioBlob });
 		} catch (error) {
 			console.error('Failed to load project:', error);
 			alert(`Failed to load project: ${error}`);

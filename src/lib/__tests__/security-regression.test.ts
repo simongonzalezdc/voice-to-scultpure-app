@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 /**
- * Security regression guards (card t_8e2d7107):
+ * Security regression guards:
  * - No Whisper upload path may be reintroduced in src/: the removed
  *   `transcribeWithWhisper` was dead code that would POST the user's audio
  *   blob to OpenAI with no consent gate.
@@ -35,6 +35,8 @@ describe('voice upload removal', () => {
 });
 
 describe('API key storage', () => {
+	const fixtureKey = 'synthetic browser credential';
+
 	beforeEach(() => {
 		localStorage.clear();
 	});
@@ -42,29 +44,29 @@ describe('API key storage', () => {
 	it('updateSettings holds keys in memory but never writes them to localStorage', async () => {
 		vi.resetModules();
 		const { appSettings, updateSettings } = await import('../stores/appSettingsStore.svelte');
-		updateSettings({ apiKeys: { openai: 'sk-unit-test-not-a-real-key' } });
-		expect(appSettings.apiKeys?.openai).toBe('sk-unit-test-not-a-real-key');
+		updateSettings({ apiKeys: { openai: fixtureKey } });
+		expect(appSettings.apiKeys?.openai).toBe(fixtureKey);
 		const stored = localStorage.getItem('voice-to-sculpture-settings') ?? '';
-		expect(stored).not.toContain('sk-unit-test-not-a-real-key');
+		expect(stored).not.toContain(fixtureKey);
 		expect(stored).not.toContain('apiKey');
 	});
 
 	it('scrubs previously persisted keys from localStorage on load, keeping other settings', async () => {
+		const encodedKey = btoa(fixtureKey);
 		localStorage.setItem(
 			'voice-to-sculpture-settings',
 			JSON.stringify({
 				graphicsQuality: 'high',
-				// btoa('sk-unit-test-not-a-real-key') — a fake key, as persisted by older builds
-				apiKeyEncrypted: 'c2stdW5pdC10ZXN0LW5vdC1hLXJlYWwta2V5',
-				apiKeys: { openai: 'sk-unit-test-not-a-real-key' }
+				apiKeyEncrypted: encodedKey,
+				apiKeys: { openai: fixtureKey }
 			})
 		);
 		vi.resetModules();
 		await import('../stores/appSettingsStore.svelte');
 		const stored = localStorage.getItem('voice-to-sculpture-settings') ?? '';
-		expect(stored).not.toContain('sk-unit-test-not-a-real-key');
+		expect(stored).not.toContain(fixtureKey);
 		expect(stored).not.toContain('apiKeyEncrypted');
-		expect(stored).not.toContain('c2stdW5pdC10ZXN0');
+		expect(stored).not.toContain(encodedKey);
 		expect(JSON.parse(stored).graphicsQuality).toBe('high');
 	});
 });

@@ -52,6 +52,7 @@
 	// Gatekeeper: Check if user has calibrated
 	let isCalibrated = $derived(appSettings.userProfile?.calibrated === true);
 	let showStudio = $derived(isCalibrated && !uiStore.onboarding.active);
+	let savingProject = false;
 
 	// Auto-create default sculpture if none exists
 	function createDefaultSculpture() {
@@ -148,11 +149,7 @@
 					if (redo()) {
 						showToast('Redo', 'info');
 					}
-				}
-				// Save: Cmd/Ctrl + S — writes the project (sculpture plus
-				// recorded audio, if any) to browser storage via OPFS. This
-				// used to only show a toast while writing nothing.
-				else if (cmdOrCtrl && e.key === 's') {
+				} else if (cmdOrCtrl && e.key === 's') {
 					e.preventDefault();
 					void saveCurrentProject();
 				}
@@ -275,25 +272,31 @@
 			state.mode
 		);
 
-		regenerated.physical = { ...currentSculpture.physical, sculptMode: state.sculptMode };
-
-		setCurrentSculpture(regenerated);
+		setCurrentSculpture({
+			...regenerated,
+			id: currentSculpture.id,
+			createdAt: currentSculpture.createdAt,
+			audioBlob: currentSculpture.audioBlob,
+			physical: { ...currentSculpture.physical, sculptMode: state.sculptMode }
+		});
 	});
 
-	// Real save behind Cmd/Ctrl+S: persists the current sculpture (and its
-	// recorded audio, if any) to OPFS project storage in the browser.
 	async function saveCurrentProject() {
+		if (savingProject) return;
 		const sculpture = sculptureStore.currentSculpture;
 		if (!sculpture) {
 			showToast('Nothing to save yet', 'info');
 			return;
 		}
+		savingProject = true;
 		try {
 			await saveProject(sculpture, sculpture.audioBlob);
 			showToast('Saved to this browser', 'success');
 		} catch (error) {
 			console.error('[SAVE] Project save failed:', error);
 			showToast('Save failed — use Export to keep your work', 'error');
+		} finally {
+			savingProject = false;
 		}
 	}
 

@@ -48,9 +48,7 @@
 	{/if}
 
 	{#if !hasWebGPU}
-		<div class="badge badge-info p-4 mb-4">
-			ℹ️ WebGPU not available. Falling back to WebGL. Local AI will be disabled.
-		</div>
+		<div class="badge badge-info p-4 mb-4">ℹ️ WebGPU unavailable. Using WebGL.</div>
 	{/if}
 
 	{#if !hasMicrophone}
