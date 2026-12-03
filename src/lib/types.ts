@@ -148,7 +148,6 @@ export interface AppSettings {
 		potteryMode: boolean; // Lock camera to central axis
 	};
 	speechToTextEnabled?: boolean;
-	preferWhisperAPI?: boolean; // Use OpenAI Whisper instead of browser STT
 	// Accessibility settings
 	reduceMotion?: boolean; // Disable wave animations, use static indicators
 	flashIntensity?: number; // 0-1, control Dazzler/beat flash brightness

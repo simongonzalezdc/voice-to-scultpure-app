@@ -47,10 +47,12 @@
 	import GoldenGuide from '$lib/components/overlay/GoldenGuide.svelte';
 	import { undo, redo } from '$lib/stores/historyStore.svelte';
 	import { showToast } from '$lib/stores/toastStore.svelte';
+	import { saveProject } from '$lib/storage/opfs';
 
 	// Gatekeeper: Check if user has calibrated
 	let isCalibrated = $derived(appSettings.userProfile?.calibrated === true);
 	let showStudio = $derived(isCalibrated && !uiStore.onboarding.active);
+	let savingProject = false;
 
 	// Auto-create default sculpture if none exists
 	function createDefaultSculpture() {
@@ -147,11 +149,9 @@
 					if (redo()) {
 						showToast('Redo', 'info');
 					}
-				}
-				// Save: Cmd/Ctrl + S (prevent default, show toast)
-				else if (cmdOrCtrl && e.key === 's') {
+				} else if (cmdOrCtrl && e.key === 's') {
 					e.preventDefault();
-					showToast('Auto-saved', 'success');
+					void saveCurrentProject();
 				}
 				// Workspace shortcuts: 1-4
 				else if (!cmdOrCtrl && !e.shiftKey && !e.altKey) {
@@ -170,11 +170,6 @@
 							break;
 						case '?':
 							togglePanel('shortcuts');
-							break;
-						case 'r':
-						case 'R':
-							// Toggle recording (start/stop)
-							// Reserved for future use
 							break;
 						case 's':
 						case 'S': {
@@ -277,10 +272,33 @@
 			state.mode
 		);
 
-		regenerated.physical = { ...currentSculpture.physical, sculptMode: state.sculptMode };
-
-		setCurrentSculpture(regenerated);
+		setCurrentSculpture({
+			...regenerated,
+			id: currentSculpture.id,
+			createdAt: currentSculpture.createdAt,
+			audioBlob: currentSculpture.audioBlob,
+			physical: { ...currentSculpture.physical, sculptMode: state.sculptMode }
+		});
 	});
+
+	async function saveCurrentProject() {
+		if (savingProject) return;
+		const sculpture = sculptureStore.currentSculpture;
+		if (!sculpture) {
+			showToast('Nothing to save yet', 'info');
+			return;
+		}
+		savingProject = true;
+		try {
+			await saveProject(sculpture, sculpture.audioBlob);
+			showToast('Saved to this browser', 'success');
+		} catch (error) {
+			console.error('[SAVE] Project save failed:', error);
+			showToast('Save failed — use Export to keep your work', 'error');
+		} finally {
+			savingProject = false;
+		}
+	}
 
 	function generateTestMesh() {
 		// ... existing test mesh code ...

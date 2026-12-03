@@ -5,10 +5,10 @@
 Voice-to-Sculpture Studio turns singing, humming, or speech into 3D pottery in the browser. Real-time voice analysis (pitch, volume, timbre, beat) drives sculpture geometry through a non-destructive layer system (base shapes, deformations, glazes). It applies ceramic constraints (hand access, stable bases) and 3D-print constraints (max overhang, contiguous geometry), and exports STL (real millimeters), GLTF/GLB with PBR materials, and high-resolution 4K renders.
 
 ## Tech
-- SvelteKit, Threlte (Three.js), Meyda (audio features), WebLLM; Vite dev server; Node 18+; modern browser (WebGPU recommended).
+- SvelteKit, Threlte (Three.js), Meyda (audio features); Vite dev server; Node 18+; modern browser. AI sculpting calls cloud providers directly from the browser (OpenAI, Anthropic, Google, Groq, and others); local in-browser AI is not wired up.
 
 ## Run
-- `npm install`, then `npm run dev` (Vite). Node 18+; WebGPU-capable browser for local LLM features.
+- `npm install`, then `npm run dev` (Vite). Node 18+.
 
 ## Links
 - Repository: https://github.com/simongonzalezdc/voice-to-scultpure-app

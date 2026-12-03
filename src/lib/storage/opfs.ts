@@ -6,7 +6,7 @@ const PROJECTS_DIR = `${OPFS_ROOT}/projects`;
 const METADATA_KEY_PREFIX = 'project-metadata-';
 
 async function ensureDirectory(path: string): Promise<FileSystemDirectoryHandle> {
-	if (typeof window === 'undefined' || !('showDirectoryPicker' in window)) {
+	if (typeof navigator === 'undefined' || !navigator.storage?.getDirectory) {
 		throw new Error('OPFS not supported');
 	}
 
@@ -33,10 +33,19 @@ export async function saveProject(
 	const projectId = sculpture.id || crypto.randomUUID();
 	const projectDir = await dir.getDirectoryHandle(projectId, { create: true });
 
-	// Save sculpture JSON
+	const { audioBlob: _audioBlob, ...definition } = sculpture;
+	const persistable = {
+		...definition,
+		id: projectId,
+		layers: definition.layers.map((layer) => ({
+			...layer,
+			data: Array.from(layer.data),
+			mask: Array.from(layer.mask)
+		}))
+	};
 	const sculptureFile = await projectDir.getFileHandle('sculpture.json', { create: true });
 	const writable = await sculptureFile.createWritable();
-	await writable.write(JSON.stringify(sculpture, null, 2));
+	await writable.write(JSON.stringify(persistable, null, 2));
 	await writable.close();
 
 	// Save audio if provided
@@ -52,7 +61,7 @@ export async function saveProject(
 		id: projectId,
 		name: sculpture.name,
 		createdAt: sculpture.createdAt,
-		sculptureId: sculpture.id
+		sculptureId: projectId
 	};
 
 	await set(`${METADATA_KEY_PREFIX}${projectId}`, metadata);
@@ -71,7 +80,23 @@ export async function loadProject(id: string): Promise<{
 	const sculptureFile = await projectDir.getFileHandle('sculpture.json');
 	const sculptureData = await sculptureFile.getFile();
 	const sculptureText = await sculptureData.text();
-	const sculpture = JSON.parse(sculptureText) as SculptureDefinition;
+	const saved: Omit<SculptureDefinition, 'layers'> & {
+		layers: Array<
+			Omit<SculptureDefinition['layers'][number], 'data' | 'mask'> & {
+				data: Record<number, number>;
+				mask: Record<number, number>;
+			}
+		>;
+	} = JSON.parse(sculptureText);
+	const sculpture: SculptureDefinition = {
+		...saved,
+		layers: saved.layers.map((layer) => ({
+			...layer,
+			// Older JSON stored typed arrays as objects with numeric keys.
+			data: Float32Array.from(Object.values(layer.data)),
+			mask: Float32Array.from(Object.values(layer.mask))
+		}))
+	};
 
 	// Try to load audio
 	let audioBlob: Blob | undefined;
