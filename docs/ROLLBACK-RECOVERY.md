@@ -180,9 +180,10 @@ The pin's own server answers `/scripts/project-recovery.js` with HTTP 500, so
 in a browser that has nothing cached the plain `import()` fails: `Failed to
 fetch dynamically imported module`. One thing can blur that. A profile that
 ran a newer build moments before may still answer the plain `import()` from
-its HTTP cache: measured once in Firefox 150 (zero bytes transferred), while
-in Chromium 148 the same import in the same situation got the 500. That is
-caching, not the pin serving the file, so use the paste.
+its HTTP cache, so it can seem to work on the pin for a while and then start
+failing. Measured: in the last run both browsers answered it from the cache
+(zero bytes transferred), and in an earlier run Chromium 148 got the 500
+instead. That is caching, not the pin serving the file, so use the paste.
 
 ### 2. Roll back
 
