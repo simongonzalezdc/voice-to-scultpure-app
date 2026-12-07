@@ -3,7 +3,18 @@
 A saved project lives in the browser, not on a server. This document states
 exactly what happens to that data when the app is rolled back, how to preserve
 it, and how to restore it. Every claim below was measured in a real browser
-(Chromium 148 and Firefox 150) against the builds named in the table.
+(Chromium 148 and Firefox 150) against the builds named in the tables. The
+helper and its failure cases were measured a second time for the version 2
+helper this change ships; see "How these results were measured".
+
+## Before you start: where this works
+
+| Needs                                                                  | Why                                                                                                                      | Measured                                                                                                                                                                                                                                                                                             |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A secure address: `https://`, `http://localhost` or `http://127.0.0.1` | On other addresses the browser does not expose `navigator.storage.getDirectory`, so nothing can open the saved projects. | Chromium 148 and Firefox 150, on `http://insecure.test:4331` (a name mapped to this machine): insecure context, no `navigator.storage.getDirectory`, and the helper throws `opfs-unsupported`. The app itself logs `crypto.randomUUID is not a function` on load there, and Ctrl+S shows no message. |
+| Chromium or Firefox                                                    | These are the browsers that were measured.                                                                               | Chromium 148 and Firefox 150. Other browsers and versions were not measured.                                                                                                                                                                                                                         |
+| The browser profile the app saved in                                   | The storage belongs to the profile.                                                                                      | Not measured: no run moved a profile to another browser.                                                                                                                                                                                                                                             |
+| The exact address the app saved on                                     | The storage belongs to the origin (scheme + host + port).                                                                | The same profile on another port: 0 projects, 0 list entries.                                                                                                                                                                                                                                        |
 
 ## Where the data lives
 
@@ -35,7 +46,10 @@ server behind the same origin and reading it again.
 | `c5e2ea50` in **Firefox**         | **fails: `OPFS not supported`** (the pin's guard tests `showDirectoryPicker`, which Firefox lacks)        | n/a                                                                       | no                                              | n/a                                             |
 
 `020555d` is the merge commit of PR #64; its tree is identical to the PR head
-`c1b298ad` (`git diff c1b298ad 020555d` is empty).
+`c1b298ad` (`git diff c1b298ad 020555d` is empty). The change that ships this
+document does not touch the app code: it adds this document, the recovery
+helper and the helper's unit test on top of `020555d`, so the table holds for
+that build as well.
 
 Reading the rows:
 
@@ -76,104 +90,99 @@ storage level, not the UI.
 ### 1. Export everything (before the rollback)
 
 The app serves a ready-made helper for this at
-`/scripts/project-recovery.js`. Open DevTools on the app's origin and:
+`/scripts/project-recovery.js`. Open DevTools on the app's page, in the
+Console, and run:
 
 ```js
-const { exportProjects } = await import('/scripts/project-recovery.js');
+const { exportProjects, saveExportToFile } = await import('/scripts/project-recovery.js');
 const bundle = await exportProjects();
-// save bundle as JSON somewhere outside the browser profile
-const blob = new Blob([JSON.stringify(bundle)], { type: 'application/json' });
-const a = document.createElement('a');
-a.href = URL.createObjectURL(blob);
-a.download = 'voice-to-sculpture-projects.json';
-a.click();
+console.log(bundle.summary);
+await saveExportToFile(bundle);
 ```
 
-The module reads OPFS and IndexedDB directly, so it works on any build of the
-app, including one whose project list cannot open. It copies raw
-bytes, so it does not depend on the on-disk format. A build that does not
-serve `static/` (the pin does not) can still run it: load the module text
-from a blob URL, or paste the inlined copy below into the console. The same code is inlined
-below for the case where the app is served from somewhere that does not ship
-`static/`.
+**What you should see.** The Console prints one line with four counts, and the
+browser downloads one file:
+
+```text
+{ projects: 1, files: 1, bytes: 8366, metadataRecords: 1 }
+```
+
+and one file in Downloads, `voice-to-sculpture-projects-2026-12-07T12-34-16-866Z.json`
+(11 653 bytes). That is the measured result for a profile holding one project
+saved with Ctrl+S and no audio.
+
+`projects` is the number of saved projects, `files` and `bytes` what was read
+from them, `metadataRecords` the number of list entries. If the profile holds
+saved work, `projects` is 1 or more.
+
+The file name carries the export time, so a new export does not overwrite an
+earlier one. Open it once in a text editor: its first characters are
+
+```text
+{"version":2,"complete":true,"origin":…
+```
+
+Those first two keys are what make the file a backup: `version` is 2 and
+`complete` is true.
+
+Keep the file somewhere outside the browser profile: on disk, not in the
+Downloads folder of a profile that might be wiped. It holds the project files
+and the audio as base64 text.
+
+**How the helper keeps an incomplete export from passing for a backup.**
+
+- It returns a bundle only after it read every project file and every list
+  entry. If the storage or any file cannot be read, it throws and returns
+  nothing, so `saveExportToFile` never runs.
+- `saveExportToFile` makes a file only from a complete bundle, and refuses an
+  empty one. An empty file is not a backup.
+- It never writes an error into the bundle. So there are only two things to
+  check: did it throw, and do the counts look right?
+
+**If it throws.** The error is a `RecoveryError`; read `error.code`:
+
+| `error.code`       | What it means                                                                                              | What to do                                                                                                                                                                                                                               |
+| ------------------ | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `opfs-unsupported` | This browser cannot open the project storage on this address: `navigator.storage.getDirectory` is missing. | Open the app at a secure address (`https://`, `http://localhost` or `http://127.0.0.1`) in the same browser profile, in Chromium or Firefox. Nothing was touched.                                                                        |
+| `opfs-unreadable`  | The browser refused to open the storage, or one saved file could not be read.                              | Nothing was made. Check that the app itself can save here (Ctrl+S shows "Saved to this browser"), then run the export again. If it keeps failing the data is still in the profile: do not clear site data and do not remove the profile. |
+| `idb-unreadable`   | The project list (IndexedDB) could not be read.                                                            | Same as `opfs-unreadable`. A restore without the list entries would put the files back but leave the projects out of the list.                                                                                                           |
+| `store-empty`      | Only from `saveExportToFile`: the profile holds no saved project on this address.                          | Check the address bar and the browser profile. Pass `{ allowEmpty: true }` as the second argument to make the empty file anyway.                                                                                                         |
+
+**No throw, and `storeEmpty` is `true`.** That is not a failure: this profile
+holds no saved project on this address. It is not a backup either, so no file
+is made.
+
+**On a build that does not serve the helper** (every build before PR #65,
+including the rollback target `c5e2ea50`): open
+`static/scripts/project-recovery.js` in the repository, copy the whole file,
+and paste it in the Console of a page on the app's address, between the two
+backticks of the first line:
 
 ```js
-// Paste in DevTools console on the app's origin.
-async function exportProjects() {
-	const b64 = (bytes) => {
-		let s = '';
-		for (let i = 0; i < bytes.length; i += 0x8000) {
-			s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-		}
-		return btoa(s);
-	};
-	const out = {
-		version: 1,
-		origin: location.origin,
-		exportedAt: new Date().toISOString(),
-		projects: [],
-		metadata: []
-	};
-	try {
-		const root = await navigator.storage.getDirectory();
-		const app = await root.getDirectoryHandle('voice-to-sculpture');
-		const projects = await app.getDirectoryHandle('projects');
-		for await (const id of projects.keys()) {
-			const dir = await projects.getDirectoryHandle(id);
-			const files = [];
-			for await (const name of dir.keys()) {
-				const fh = await dir.getFileHandle(name);
-				const bytes = new Uint8Array(await (await fh.getFile()).arrayBuffer());
-				files.push({ name, size: bytes.length, base64: b64(bytes) });
-			}
-			out.projects.push({ id, files });
-		}
-	} catch (e) {
-		out.opfsError = String(e && e.message ? e.message : e);
-	}
-	try {
-		const dbs = await indexedDB.databases();
-		if (dbs.find((d) => d.name === 'keyval-store')) {
-			const rec = await new Promise((resolve, reject) => {
-				const req = indexedDB.open('keyval-store');
-				req.onerror = () => reject(req.error);
-				req.onsuccess = () => {
-					const db = req.result;
-					if (!db.objectStoreNames.contains('keyval')) {
-						db.close();
-						resolve([]);
-						return;
-					}
-					const tx = db.transaction('keyval', 'readonly');
-					const st = tx.objectStore('keyval');
-					const k = st.getAllKeys();
-					const v = st.getAll();
-					tx.oncomplete = () => {
-						const r = k.result.map((key, i) => ({ key, value: v.result[i] }));
-						db.close();
-						resolve(r);
-					};
-				};
-			});
-			out.metadata = rec.filter((r) => String(r.key).startsWith('project-metadata-'));
-		}
-	} catch (e) {
-		out.idbError = String(e && e.message ? e.message : e);
-	}
-	return out;
-}
+const src = String.raw`…the whole file…`;
+const { exportProjects, saveExportToFile } = await import(
+	URL.createObjectURL(new Blob([src], { type: 'text/javascript' }))
+);
 const bundle = await exportProjects();
-console.log(JSON.stringify(bundle));
-// Then save that JSON as a file, e.g.:
-//   const blob = new Blob([JSON.stringify(bundle)], { type: 'application/json' });
-//   const a = document.createElement('a');
-//   a.href = URL.createObjectURL(blob);
-//   a.download = 'voice-to-sculpture-projects.json';
-//   a.click();
+console.log(bundle.summary);
+await saveExportToFile(bundle);
 ```
 
-Save the JSON somewhere outside the browser profile (disk, not Downloads inside
-the same profile if the profile may be wiped).
+The helper file contains no backtick and no template placeholder, so the paste
+is exact: a unit test checks that this literal equals the file. Everything
+above, the counts, the download and the error codes, is the same.
+Measured in both browsers on the pin build `c5e2ea50`, swapped in behind the
+same address: the paste block exported exactly what the head build had
+exported from that profile a minute earlier (2 projects, 3 files, 24 463
+bytes), and its download equalled the bundle.
+
+The pin's own server answers `/scripts/project-recovery.js` with HTTP 500, so
+in a browser that has nothing cached the plain `import()` fails: `Failed to
+fetch dynamically imported module`. One thing can blur that. A profile that
+ran a newer build moments before may still answer the plain `import()` from
+its HTTP cache: measured once in Firefox 150 (zero bytes transferred), while
+in Chromium 148 the same import in the same situation got the 500. That is
+caching, not the pin serving the file, so use the paste.
 
 ### 2. Roll back
 
@@ -182,88 +191,51 @@ export from step 1 is what protects them.
 
 ### 3. Restore (if the browser profile was lost or wiped)
 
-The shipped helper does this too:
+Open the app on the address and in the profile that should hold the projects.
+Open the exported file in a text editor, copy all of it, and paste it into
+the Console after `const bundle = ` (the file is valid JavaScript). Then:
 
 ```js
-const { importProjects } = await import('/scripts/project-recovery.js');
-await importProjects(bundle); // bundle = the exported JSON
+const bundle = { "version": 2, …the whole exported file… };
+const { importProjects, exportProjects } = await import('/scripts/project-recovery.js');
+const written = await importProjects(bundle);
+const check = await exportProjects();
+console.log(written, check.summary);
 ```
 
-It recreates the OPFS tree and the IndexedDB metadata, including the object
-store when the profile is new. The same code is inlined below for the case
-where the app is served from somewhere that does not ship `static/`.
+Measured in both browsers: the export was pasted back this way into a wiped
+profile. `check.summary` equalled the summary inside the bundle, and every
+file came back byte-identical.
 
-```js
-// Paste in DevTools console on the app's origin.
-async function importProjects(data) {
-	const fromB64 = (s) => {
-		const bin = atob(s);
-		const bytes = new Uint8Array(bin.length);
-		for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-		return bytes;
-	};
-	const written = { projects: [], metadata: [] };
-	const root = await navigator.storage.getDirectory();
-	const app = await root.getDirectoryHandle('voice-to-sculpture', { create: true });
-	const projects = await app.getDirectoryHandle('projects', { create: true });
-	for (const p of data.projects || []) {
-		const dir = await projects.getDirectoryHandle(p.id, { create: true });
-		const names = [];
-		for (const f of p.files || []) {
-			const fh = await dir.getFileHandle(f.name, { create: true });
-			const w = await fh.createWritable();
-			await w.write(fromB64(f.base64));
-			await w.close();
-			names.push(f.name);
-		}
-		written.projects.push({ id: p.id, files: names });
-	}
-	for (const m of data.metadata || []) {
-		await new Promise((resolve, reject) => {
-			const req = indexedDB.open('keyval-store', 1);
-			req.onupgradeneeded = () => {
-				const db = req.result;
-				if (!db.objectStoreNames.contains('keyval')) db.createObjectStore('keyval');
-			};
-			req.onerror = () => reject(req.error);
-			req.onsuccess = () => {
-				const db = req.result;
-				if (!db.objectStoreNames.contains('keyval')) {
-					db.close();
-					reject(new Error('no keyval store'));
-					return;
-				}
-				const tx = db.transaction('keyval', 'readwrite');
-				tx.objectStore('keyval').put(m.value, m.key);
-				tx.oncomplete = () => {
-					db.close();
-					resolve();
-				};
-				tx.onerror = () => {
-					db.close();
-					reject(tx.error);
-				};
-			};
-		});
-		written.metadata.push(m.key);
-	}
-	return written;
-}
-// const bundle = { version: 1, projects: [...], metadata: [...] };  // paste the exported JSON
-// await importProjects(bundle);
-```
+`written` lists the projects and the list entries it wrote. `check.summary`
+must equal the `summary` inside the bundle: the same number of projects,
+files, bytes and list entries.
+
+`importProjects` checks the whole bundle before it writes anything:
+
+- `not-a-bundle` when `complete` is not `true`. This includes bundles made by
+  the first draft of the helper, which could carry an `opfsError` instead of
+  failing.
+- `damaged-bundle` when a file does not decode to its recorded size, which is
+  what a changed or cut-short file looks like.
+- `opfs-unsupported` when the browser cannot open the storage on this address.
+
+In each case nothing is written.
 
 After importing, reload the page. The project list shows the restored project
-and `Load` opens it — but note from step 0 that no UI control opens that panel,
-so the restoration is confirmed through the storage API (or by opening the
-panel from the store) rather than by clicking.
+and `Load` opens it — but note from step 0 that no UI control opens that
+panel, so the restoration is confirmed through the `check.summary` line rather
+than by clicking.
 
 ### 4. If the project still will not open
 
 - **Firefox on a rolled-back build:** the pin build cannot open OPFS
-  (`OPFS not supported`). Restore the build that supports
-  `navigator.storage.getDirectory`, or use the export snippet, which works
-  regardless of the app build.
+  (`OPFS not supported`). Put back a build that uses
+  `navigator.storage.getDirectory` (`020555d` and later). The helper is not
+  affected: it talks to the browser's storage directly, not to the app's code,
+  so it exports from the pin build's page as well.
+  Measured in Firefox 150 on the pin build's page: the paste block in step 1
+  exported the same bytes as the head build had exported from that profile.
 - **A project written by `929809c` opened by `c5e2ea50`:** that build cannot
   read the numeric-key format at all — the project opens empty (0 profile
   points) with no error shown. Restore a build with the
@@ -310,3 +282,38 @@ Ctrl+S, export, wipe the origin's storage, import into the same profile,
 reload. Every file came back byte-identical, the 16 044-byte `audio.wav`
 included (sha256 `a0b0c85becb1e727…`). No microphone was opened in any run:
 `getUserMedia` was replaced by a stub that counts the call and refuses.
+
+Re-measured 2026-12-07 for the version 2 helper, the one this change ships.
+Same two browsers and the same production build, with this change on top of
+`020555d`. Every code block in this document was read from this file at run
+time and executed as written. The server was swapped behind one address
+(`http://127.0.0.1:4331` in Chromium, `:4332` in Firefox); the pin build
+`c5e2ea50` took the address over from the head build. What ran, with the same
+result in both browsers:
+
+- **Fresh profile.** Export before any save: `storeEmpty: true`, counts all 0,
+  and `saveExportToFile` refused with `store-empty`; no file. After Ctrl+S the
+  export block gave the counts above and one download of 11 653 bytes whose
+  content equalled the bundle.
+- **Wiped storage.** Counts all 0 and the download refused. With
+  `{ allowEmpty: true }` the file was made: 213 bytes, `complete: true`,
+  `storeEmpty: true`, counts all 0.
+- **Storage refused.** `getDirectory()` made to reject with `NotAllowedError`:
+  `opfs-unreadable`, no file. `getDirectory` made missing: `opfs-unsupported`,
+  no file. The IndexedDB list call made to fail: `idb-unreadable`, no file.
+- **Restore.** The export pasted back as step 3 says: `check.summary` equalled
+  the bundle's summary. A cut-short file: `damaged-bundle`, and the stored
+  file was unchanged. The first draft's bundle: `not-a-bundle`. A 16 044-byte
+  `audio.wav` (sha256 `426b5020…`) came back with the same hash and was still
+  there after a reload.
+- **One saved file made unreadable.** `opfs-unreadable`, no file. After the
+  injection was undone the export gave the same bytes as before.
+- **A plain `http://` address.** `opfs-unsupported`, no file.
+- **The pin build behind the same address.** The paste block exported the same
+  bytes as the head build. Ctrl+S on the pin build still says "Auto-saved" and
+  changes nothing.
+
+In the "storage refused" and "file made unreadable" runs the failure itself
+was injected by the test; the helper code that handles it is the real one.
+Every other line is an unmodified browser. The harness is
+`recovery-7307.mjs`; its 24 checks passed in both browsers.
