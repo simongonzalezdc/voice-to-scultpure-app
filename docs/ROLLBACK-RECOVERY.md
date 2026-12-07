@@ -27,17 +27,22 @@ Downloads; it does **not** export the saved project or its audio.
 Measured by serving one build, writing a project and audio, then swapping the
 server behind the same origin and reading it again.
 
-| Build                             | Reads head-written file                                                                             | Reads the older numeric-key format                             | Ctrl+S writes                                        | Audio on load        |
-| --------------------------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------- | -------------------- |
-| `020555d` (PR #64 head)           | `Float32Array`, 128 points, geometry identical                                                      | converts numeric-key object → `Float32Array`, geometry correct | yes, real save                                       | keeps `audio.wav`    |
-| `c5e2ea50` (pin, rollback target) | loads, but `data` is a plain `Array`, not `Float32Array`; **geometry still identical** (0.25→0.845) | **loads without error but renders nothing: 0 profile points**  | **no — toast says "Auto-saved", nothing is written** | drops the audio blob |
-| `020555d` in **Firefox**          | works                                                                                               | works                                                          | works                                                | works                |
-| `c5e2ea50` in **Firefox**         | **fails: `OPFS not supported`** (the pin's guard tests `showDirectoryPicker`, which Firefox lacks)  | n/a                                                            | no                                                   | n/a                  |
+| Build                             | Reads head-written file                                                                                   | Reads the older numeric-key format                                        | Ctrl+S writes                                   | Audio on load                                   |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------- | ----------------------------------------------- |
+| `020555d` (PR #64 head)           | `Float32Array`, 128 points; renders the saved shape (0.25→0.8453)                                         | converts the numeric-key object → `Float32Array`; renders the saved shape | yes, real save; toast "Saved to this browser"   | keeps `audio.wav`                               |
+| `c5e2ea50` (pin, rollback target) | loads, but `data` is a plain `Array`, not `Float32Array`; **still renders the saved shape** (0.25→0.8453) | **loads without exception but renders nothing: 0 profile points**         | **no — toast "Auto-saved", nothing is written** | reads the file but passes no audio to the store |
+| `020555d` in **Firefox**          | works                                                                                                     | works                                                                     | works                                           | works                                           |
+| `c5e2ea50` in **Firefox**         | **fails: `OPFS not supported`** (the pin's guard tests `showDirectoryPicker`, which Firefox lacks)        | n/a                                                                       | no                                              | n/a                                             |
+
+`020555d` is the merge commit of PR #64; its tree is identical to the PR head
+`c1b298ad` (`git diff c1b298ad 020555d` is empty).
 
 Reading the rows:
 
 - **Rolling back does not destroy the files.** The bytes in OPFS and IndexedDB
-  are untouched by a code swap; the same files are still there afterwards.
+  are untouched by a code swap; the same files are still there afterwards
+  (every file and metadata record byte-identical after the pin build ran and
+  Ctrl+S was pressed on it, and again after the head build was put back).
 - **The rolled-back build may not be able to read them.** In Firefox the pin
   build cannot open OPFS at all, and its project list shows the project but
   `Load` raises `Failed to load project: Error: OPFS not supported`.
@@ -49,18 +54,48 @@ Reading the rows:
   (`{"0":0.25,…}`); `c1b298ad` writes real JSON arrays. `020555d` reads both.
   `c5e2ea50` reads the array form but **not** the numeric-key form: the
   loader does no conversion, so `data` stays a plain object with no `length`,
-  and the profile comes out with 0 points — the project opens empty. It fails
-  quietly: no exception, no console error, no visible message.
+  and the profile comes out with 0 points — the project opens empty. No
+  exception is thrown and nothing is shown to the user; the only trace is two
+  `THREE.BufferGeometry` console errors on the first such open (`Computed
+radius is NaN`, `Computed min/max have NaN values`).
 
 ## Recovery procedure
 
 Do this **before** rolling back. It is the only step that protects data
 written by a build you are about to replace.
 
+### 0. Know where the project list is
+
+At both commits the project list has **no UI control that opens it**:
+`uiStore.panels.projectList` is only ever set to `false` (on `Escape`), and
+the Toolbar carries the comment "Library removed: broken (no modal wrapper)".
+The panel renders only when that flag is set, so a saved project cannot be
+reached by clicking through the app. The recovery path is therefore the
+storage level, not the UI.
+
 ### 1. Export everything (before the rollback)
 
-Open DevTools on the app's origin and run the export snippet. It reads OPFS and
-IndexedDB directly, so it works on any build of the app.
+The app serves a ready-made helper for this at
+`/scripts/project-recovery.js`. Open DevTools on the app's origin and:
+
+```js
+const { exportProjects } = await import('/scripts/project-recovery.js');
+const bundle = await exportProjects();
+// save bundle as JSON somewhere outside the browser profile
+const blob = new Blob([JSON.stringify(bundle)], { type: 'application/json' });
+const a = document.createElement('a');
+a.href = URL.createObjectURL(blob);
+a.download = 'voice-to-sculpture-projects.json';
+a.click();
+```
+
+The module reads OPFS and IndexedDB directly, so it works on any build of the
+app, including one whose project list cannot open. It copies raw
+bytes, so it does not depend on the on-disk format. A build that does not
+serve `static/` (the pin does not) can still run it: load the module text
+from a blob URL, or paste the inlined copy below into the console. The same code is inlined
+below for the case where the app is served from somewhere that does not ship
+`static/`.
 
 ```js
 // Paste in DevTools console on the app's origin.
@@ -147,8 +182,16 @@ export from step 1 is what protects them.
 
 ### 3. Restore (if the browser profile was lost or wiped)
 
-Paste this into DevTools on the app's origin. It recreates the OPFS tree and
-the IndexedDB metadata, including the object store when the profile is new.
+The shipped helper does this too:
+
+```js
+const { importProjects } = await import('/scripts/project-recovery.js');
+await importProjects(bundle); // bundle = the exported JSON
+```
+
+It recreates the OPFS tree and the IndexedDB metadata, including the object
+store when the profile is new. The same code is inlined below for the case
+where the app is served from somewhere that does not ship `static/`.
 
 ```js
 // Paste in DevTools console on the app's origin.
@@ -211,7 +254,9 @@ async function importProjects(data) {
 ```
 
 After importing, reload the page. The project list shows the restored project
-and `Load` opens it.
+and `Load` opens it — but note from step 0 that no UI control opens that panel,
+so the restoration is confirmed through the storage API (or by opening the
+panel from the store) rather than by clicking.
 
 ### 4. If the project still will not open
 
@@ -229,7 +274,8 @@ and `Load` opens it.
 
 - **Origin-bound.** OPFS and IndexedDB are keyed by scheme + host + port.
   The same browser profile on a different origin shows no projects (measured:
-  OPFS `NotFoundError`, IndexedDB absent). Moving the app to another host
+  OPFS `NotFoundError`, IndexedDB absent; re-measured with the same profile on
+  port 4322: 0 projects, 0 metadata records). Moving the app to another host
   looks like data loss.
 - **Best-effort, not durable.** The app never calls
   `navigator.storage.persist()`, so `navigator.storage.persisted()` is `false`
@@ -248,3 +294,19 @@ scenario, servers swapped behind a fixed origin (`http://127.0.0.1:4319`) so
 the profile and origin stayed constant while the build changed. A project's
 shape was made distinctive (a 0.25→0.85 ramp) so "the build loaded the saved
 shape" is distinguishable from "the build loaded its own default".
+
+Re-measured 2026-12-07 by Engineering on the **production builds** of both
+commits. Each was built with `npm run build` and served with `vite preview`
+behind one fixed origin (`http://127.0.0.1:4321`) with one browser profile per
+browser, swapping the server between phases. On the production builds: the
+Ctrl+S toast and write, a byte-for-byte comparison of every OPFS file and
+IndexedDB record before and after the pin build ran, and again after the head
+build was restored. The reader, geometry and audio rows use the dev servers of
+the same two commits, because the production bundle does not expose
+`loadProject()` to import.
+
+The shipped helper was also exercised on the head production build: save with
+Ctrl+S, export, wipe the origin's storage, import into the same profile,
+reload. Every file came back byte-identical, the 16 044-byte `audio.wav`
+included (sha256 `a0b0c85becb1e727…`). No microphone was opened in any run:
+`getUserMedia` was replaced by a stub that counts the call and refuses.
